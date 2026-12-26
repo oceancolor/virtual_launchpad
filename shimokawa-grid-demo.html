@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shimokawa island · 栅格音序器 P0</title>
+<style>
+  :root {
+    --bg: #08090c;
+    --ink: #e8ecf4;
+    --mute: #7e879a;
+    --line: rgba(120, 200, 255, 0.16);
+    --cyan: #6fd8ff;
+    --amber: #ffb04a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font-family: ui-sans-serif, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header { padding: 24px 28px 8px; }
+  h1 { font-size: 15px; font-weight: 500; margin: 0; letter-spacing: .04em; }
+  .sub { font-size: 12px; color: var(--mute); margin-top: 7px; line-height: 1.7; max-width: 720px; }
+  main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 8px 28px 20px; }
+  .wrap { width: 100%; max-width: 780px; }
+  .transport {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap;
+  }
+  button {
+    font: inherit; font-size: 12px; color: var(--ink); cursor: pointer;
+    background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16);
+    padding: 7px 14px; border-radius: 999px; transition: background .15s, border-color .15s;
+  }
+  button:hover { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.28); }
+  button.primary { border-color: rgba(255,176,74,.55); color: #ffd29a; background: rgba(255,176,74,.10); }
+  .meta { font-size: 11px; color: var(--mute); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+  .meta b { color: var(--cyan); font-weight: 500; }
+  .grid {
+    display: grid; grid-template-columns: 84px repeat(8, 1fr); gap: 6px;
+  }
+  .lbl {
+    font-size: 10.5px; color: var(--mute); display: flex; align-items: center;
+    padding-right: 8px; letter-spacing: .04em; aspect-ratio: 1 / 1;
+  }
+  .colhd { font-size: 10px; color: rgba(126,135,154,.7); text-align: center; padding-bottom: 2px; font-variant-numeric: tabular-nums; }
+  .cell {
+    aspect-ratio: 1 / 1; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--line); background: rgba(120,200,255,.025);
+    transition: background .14s, border-color .14s, box-shadow .14s;
+  }
+  .cell:hover { border-color: rgba(120,200,255,.4); }
+  .cell.armed {
+    background: rgba(255,176,74,.42); border-color: rgba(255,200,130,.9);
+    box-shadow: 0 0 12px rgba(255,176,74,.38), inset 0 0 10px rgba(255,220,170,.30);
+  }
+  .cell.arming {
+    border-style: dashed; border-color: rgba(255,220,170,.8); background: rgba(255,176,74,.12);
+  }
+  .cell.disarming {
+    border-style: dashed; border-color: rgba(180,190,210,.7); background: rgba(180,190,210,.05);
+  }
+  .cell.col { background: rgba(111,216,255,.055); }
+  .cell.col.armed { background: rgba(255,176,74,.55); }
+  footer { padding: 0 28px 26px; font-size: 11px; color: var(--mute); line-height: 1.8; }
+  footer code { color: rgba(232,236,244,.8); font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shimokawa island · 栅格音序器原型 P0</h1>
+  <div class="sub">
+    8 列 = 8 小节（每列一个和弦），8 行 = 8 个声部。点亮格子即开关该声部。播放中点击 → <b>虚线待命</b>，到下一小节边界才生效，这就是量化手感。此处为合成占位音色，非原曲旋律。
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="transport">
+      <button id="play" class="primary">▶ 播放</button>
+      <button id="clear">清空</button>
+      <span class="meta">小节 <b id="bar">-</b> / 8 &nbsp;·&nbsp; <b id="bpm">72</b> BPM</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+<footer>
+  原型用途：验证量化边界与声部堆叠手感，下一步接激光显示层时，把格子坐标映射到投影坐标即可。
+  替换真实素材时，把 8 个声部换成 <code>Shimokawa island</code> 切好的 loop 段落。
+</footer>
+<script>
+(() => {
+  const ROWS = [
+    { name: '长音垫', hue: 'amber' },
+    { name: '铃点',   hue: 'cyan'  },
+    { name: '琶音',   hue: 'cyan'  },
+    { name: '低音',   hue: 'amber' },
+    { name: '旋律',   hue: 'cyan'  },
+    { name: '泛音',   hue: 'cyan'  },
+    { name: '潮声',   hue: 'cyan'  },
+    { name: '打击',   hue: 'amber' }
+  ];
+  const COLS = 8;
+  const BPM = 72;
+  const BEATS = 4;
+
+  // 每列一个和弦（MIDI），D 大调：Dmaj9 – Bm7 – Gmaj7 – A7sus
+  const CHORDS = [
+    [50, 57, 61, 64, 66],
+    [47, 54, 57, 62, 64],
+    [43, 50, 54, 59, 62],
+    [45, 52, 55, 59, 64],
+    [50, 57, 61, 64, 66],
+    [47, 54, 57, 62, 64],
+    [43, 50, 54, 59, 62],
+    [45, 52, 55, 59, 62]
+  ];
+  const PENTA = [62, 64, 66, 69, 71, 74, 76, 78];
+
+  const state = Array.from({ length: COLS }, () => Array(ROWS.length).fill(false));
+  const pending = Array.from({ length: COLS }, () => Array(ROWS.length).fill(null));
+
+  // 初始分布，让第一下就有声音
+  [[0,0],[0,3],[1,0],[1,1],[1,5],[2,0],[2,2],[2,6],[3,0],[3,4],[3,7],
+   [4,0],[4,3],[4,6],[5,0],[5,1],[5,4],[6,0],[6,2],[6,7],[7,0],[7,5],[7,4]]
+    .forEach(([c, r]) => { state[c][r] = true; });
+
+  let ctx = null, master = null, dry = null, reverb = null, noiseBuf = null, comp = null;
+  let playing = false, timer = null, barIndex = 0, nextBarTime = 0, startTime = 0;
+  let playCol = -1;
+
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+  const barDur = () => (60 / BPM) * BEATS;
+
+  function initAudio() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.75;
+    comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = 0.02; comp.release.value = 0.25;
+    dry = ctx.createGain(); dry.gain.value = 1;
+    master.connect(comp); comp.connect(ctx.destination);
+    dry.connect(master);
+
+    const len = Math.floor(ctx.sampleRate * 3.2);
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+      }
+    }
+    reverb = ctx.createConvolver(); reverb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.55;
+    reverb.connect(wet); wet.connect(master);
+
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  }
+
+  function tone(freq, t, dur, opt) {
+    const o = opt || {};
+    const type = o.type || 'sine';
+    const gain = o.gain == null ? 0.09 : o.gain;
+    const attack = o.attack == null ? 0.012 : o.attack;
+    const release = o.release == null ? 0.25 : o.release;
+    const send = o.send == null ? 0.35 : o.send;
+
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = freq;
+    if (o.detune) osc.detune.value = o.detune;
+
+    let node = osc;
+    if (o.lowpass) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = o.lowpass; f.Q.value = o.q || 0.7;
+      node.connect(f); node = f;
+    }
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.setTargetAtTime(0.0001, t + dur, Math.max(release / 3, 0.01));
+    node.connect(g); g.connect(dry);
+    if (send > 0) { const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(reverb); }
+
+    osc.start(t); osc.stop(t + dur + release + 0.2);
+  }
+
+  function kick(t, gain) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain || 0.22, t + 0.008);
+    g.gain.setTargetAtTime(0.0001, t + 0.05, 0.055);
+    o.connect(g); g.connect(dry); o.start(t); o.stop(t + 0.6);
+  }
+
+  function rim(t) {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.1, t + 0.004);
+    g.gain.setTargetAtTime(0.0001, t + 0.01, 0.035);
+    src.connect(f); f.connect(g); g.connect(dry);
+    src.start(t); src.stop(t + 0.25);
+  }
+
+  function swell(t, dur) {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 0.9;
+    f.frequency.setValueAtTime(320, t);
+    f.frequency.linearRampToValueAtTime(1500, t + dur * 0.62);
+    f.frequency.linearRampToValueAtTime(420, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.035, t + dur * 0.5);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(dry);
+    const s = ctx.createGain(); s.gain.value = 0.6; g.connect(s); s.connect(reverb);
+    src.start(t); src.stop(t + dur + 0.1);
+  }
+
+  function scheduleColumn(col, t) {
+    const beat = barDur() / BEATS;
+    const chord = CHORDS[col];
+    const root = chord[0];
+
+    if (state[col][0]) {
+      chord.slice(0, 4).forEach((m, i) => {
+        tone(mtof(m), t + i * 0.012, barDur() * 0.95, {
+          type: 'triangle', gain: 0.042, attack: 0.7, release: 1.6, lowpass: 1900, send: 0.55
+        });
+      });
+    }
+
+    if (state[col][1]) {
+      [0, 1.5, 2.75].forEach((b, i) => {
+        const m = chord[(i + 2) % chord.length] + 24;
+        tone(mtof(m), t + b * beat, 0.5, { type: 'triangle', gain: 0.075, attack: 0.006, release: 0.9, lowpass: 6000, send: 0.6 });
+      });
+    }
+
+    if (state[col][2]) {
+      for (let i = 0; i < 8; i++) {
+        const m = chord[(i + col) % chord.length] + 12;
+        tone(mtof(m), t + i * (beat / 2), 0.1, { type: 'sawtooth', gain: 0.032, attack: 0.004, release: 0.16, lowpass: 2100, send: 0.3 });
+      }
+    }
+
+    if (state[col][3]) {
+      tone(mtof(root - 12), t, beat * 1.9, { type: 'sine', gain: 0.17, attack: 0.02, release: 0.4, send: 0.15 });
+      tone(mtof(root - 12), t + beat * 3, beat * 0.9, { type: 'sine', gain: 0.12, attack: 0.02, release: 0.4, send: 0.15 });
+    }
+
+    if (state[col][4]) {
+      for (let i = 0; i < 8; i++) {
+        if (Math.random() > 0.42) continue;
+        const m = PENTA[Math.floor(Math.random() * PENTA.length)];
+        tone(mtof(m), t + i * (beat / 2), 0.22, {
+          type: 'triangle', gain: 0.055, attack: 0.01, release: 0.45, lowpass: 4200, send: 0.5
+        });
+      }
+    }
+
+    if (state[col][5]) {
+      const m = chord[chord.length - 1] + 24;
+      tone(mtof(m), t, barDur() * 0.9, { type: 'sine', gain: 0.018, attack: 0.9, release: 1.4, detune: -6, send: 0.6 });
+      tone(mtof(m + 7), t, barDur() * 0.9, { type: 'sine', gain: 0.012, attack: 1.1, release: 1.4, detune: 7, send: 0.6 });
+    }
+
+    if (state[col][6]) swell(t, barDur());
+
+    if (state[col][7]) {
+      kick(t, 0.2);
+      rim(t + beat * 2);
+      if (col % 2 === 1) rim(t + beat * 3.5);
+    }
+  }
+
+  function applyPending(col) {
+    for (let r = 0; r < ROWS.length; r++) {
+      if (pending[col][r] !== null) {
+        state[col][r] = pending[col][r];
+        pending[col][r] = null;
+      }
+    }
+  }
+
+  function scheduler() {
+    while (nextBarTime < ctx.currentTime + 0.28) {
+      const col = barIndex % COLS;
+      applyPending(col);
+      scheduleColumn(col, nextBarTime);
+      nextBarTime += barDur();
+      barIndex++;
+    }
+  }
+
+  function start() {
+    if (!ctx) initAudio();
+    if (ctx.state === 'suspended') ctx.resume();
+    playing = true;
+    barIndex = 0;
+    nextBarTime = ctx.currentTime + 0.12;
+    startTime = nextBarTime;
+    clearInterval(timer);
+    timer = setInterval(scheduler, 25);
+    scheduler();
+    document.getElementById('play').textContent = '■ 停止';
+  }
+
+  function stop() {
+    playing = false;
+    clearInterval(timer);
+    timer = null;
+    playCol = -1;
+    pending.forEach(a => a.fill(null));
+    document.getElementById('play').textContent = '▶ 播放';
+    document.getElementById('bar').textContent = '-';
+    paint();
+  }
+
+  const grid = document.getElementById('grid');
+  const cells = [];
+
+  function buildGrid() {
+    const corner = document.createElement('div');
+    corner.className = 'colhd';
+    grid.appendChild(corner);
+    for (let c = 0; c < COLS; c++) {
+      const h = document.createElement('div');
+      h.className = 'colhd';
+      h.textContent = String(c + 1);
+      grid.appendChild(h);
+    }
+    for (let r = 0; r < ROWS.length; r++) {
+      const lbl = document.createElement('div');
+      lbl.className = 'lbl';
+      lbl.textContent = ROWS[r].name;
+      grid.appendChild(lbl);
+      cells[r] = [];
+      for (let c = 0; c < COLS; c++) {
+        const el = document.createElement('div');
+        el.className = 'cell';
+        el.dataset.r = r; el.dataset.c = c;
+        el.addEventListener('click', () => onCell(c, r));
+        grid.appendChild(el);
+        cells[r][c] = el;
+      }
+    }
+  }
+
+  function onCell(c, r) {
+    if (playing) {
+      const base = pending[c][r] === null ? state[c][r] : pending[c][r];
+      pending[c][r] = !base;
+    } else {
+      state[c][r] = !state[c][r];
+    }
+    paint();
+  }
+
+  function paint() {
+    for (let r = 0; r < ROWS.length; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const el = cells[r][c];
+        el.className = 'cell';
+        if (state[c][r]) el.classList.add('armed');
+        if (pending[c][r] === true) el.classList.add('arming');
+        if (pending[c][r] === false) el.classList.add('disarming');
+        if (c === playCol) el.classList.add('col');
+      }
+    }
+  }
+
+  function frame() {
+    if (playing && ctx) {
+      const el = ctx.currentTime - startTime;
+      const c = el < 0 ? 0 : Math.floor(el / barDur()) % COLS;
+      if (c !== playCol) {
+        playCol = c;
+        document.getElementById('bar').textContent = String(c + 1);
+        paint();
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  document.getElementById('play').addEventListener('click', () => (playing ? stop() : start()));
+  document.getElementById('clear').addEventListener('click', () => {
+    state.forEach(a => a.fill(false));
+    pending.forEach(a => a.fill(null));
+    paint();
+  });
+
+  buildGrid();
+  paint();
+  frame();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# 生成物 / 大文件（可由脚本重新生成）
+*.wav
+*.bak-*
+share/edge-profile/
+share/poster.html
+share/desktop.png
+share/mobile.png
+share/t_desktop.png
+share/t_mobile.png
+publish-*/
+deploy-music/
+
+# WorkBuddy 内部数据
+.workbuddy/
+*.genie
+*.miora
