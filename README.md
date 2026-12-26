@@ -11,7 +11,7 @@
 | 曲目 | 版本说明 | 在线地址 |
 | --- | --- | --- |
 | **We Wish You a Merry Christmas** | G 大调，135 BPM，8 小节循环。圣诞配色（绛红 / 墨绿 / 深棕 / 姜黄 / 金 / 银闪）+ 苏格兰毛呢格纹底 + 烫金花体题字 + 手机端适配 | https://christmas-live-grid.app.workbuddy.host/?sharecode=GSHWFH64MC |
-| **Shimokawa island**（★﹌BENJAMIN） | 原曲 90 BPM / F 大调 → 135 BPM trance 改编，最早的 8×8 栅格演奏台版本 | https://shimokawa-live-grid.app.workbuddy.host/ |
+| **Shimokawa island**（★﹌BENJAMIN） | 原曲 90 BPM / F 大调 → 135 BPM trance 改编，最早的 8×8 栅格演奏台版本 | https://shimokawa-live-grid.app.workbuddy.host/?sharecode=UR7PQL67WO |
 
 桌面端播放态：
 
