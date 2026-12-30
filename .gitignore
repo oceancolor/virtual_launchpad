@@ -10,7 +10,14 @@ share/t_mobile.png
 publish-*/
 deploy-music/
 
-# WorkBuddy 内部数据
+# CodeBuddy 本地个人配置（规则目录 .codebuddy/rules/ 需随仓库提交）
+CODEBUDDY.local.md
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# WorkBuddy 历史存档与内部数据
 .workbuddy/
 *.genie
 *.miora
