@@ -35,4 +35,16 @@ GET  /api/v1/bundles/{filename}     下载 HTML / ZIP
 
 实测 Shimokawa 原曲 ogg：分析+编排+导出约 2.5 s，89.8 BPM → 135 BPM，80 小节，C minor，主题 shimokawa-island，HTML 8.7 MB / ZIP 5.2 MB。
 
-后续阶段：P2 LLM（hy4.1-flash）编排 Agent；P3 主题工坊（hunyuan-image-3.5）；P4 现场包 OSC/DMX/WebSocket cue 接口。
+## AI 编排 / 主题 / 光效 cue（已实现，未配置密钥时自动回退）
+
+```
+POST /api/v1/projects/{id}/arrange      style -> hy4.1-flash 输出受约束 JSON patch，确定性应用并留版本快照
+POST /api/v1/themes/generate            project_id + style -> 主题配色/文案 + hunyuan-image-3.5 背景图
+GET  /api/v1/projects/{id}/cues          带 time_s 的光效 cue 时间轴（OSC/DMX/WebSocket 协议预留）
+```
+
+- `app/ai_agent.py`：LLM 只输出 `ArrangementPatch`（目标 BPM、逐段密度、FX 落点、辉光强度、创意摘要），由确定性代码落地，保证节拍网格不坏；无 `HY_API_KEY`/`HY_BASE_URL` 时返回 `mode=deterministic`。
+- `app/theme_ai.py`：LLM 生成 palette / title_text / 生图 prompt，`hunyuan-image-3.5` 产出背景图保存到 `server/data/themes/assets/`；无密钥时使用预设主题。
+- `app/cues.py`：`vlp-cues-v1` 协议，`effects.json` 同时给出 bar/step 与 `time_s`，浏览器光效与未来硬件 cue 共用时钟。
+
+配置 `.env` 中的 `HY_API_KEY`、`HY_BASE_URL`（OpenAI 兼容 `/chat/completions`）、`HUNYUAN_IMAGE_API_KEY`、`HUNYUAN_IMAGE_BASE_URL`（OpenAI 兼容 `/images/generations`）即可启用 AI 路径。

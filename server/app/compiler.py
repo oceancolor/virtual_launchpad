@@ -13,6 +13,7 @@ import numpy as np
 import soundfile as sf
 
 from .analyzer import wsola
+from .cues import build_cue_timeline
 from .config import ROOT, settings
 from .schemas import Project, ThemePack
 
@@ -77,14 +78,8 @@ def compile_bundle(project: Project, theme: ThemePack) -> dict:
 
     out_html = settings.bundles_dir / f"{pid}-live.html"
     out_html.write_text(tpl, encoding="utf-8")
-    effects = {
-        "project_id": pid,
-        "target_bpm": project.meta.target_bpm,
-        "total_bars": project.meta.total_bars,
-        "theme_id": theme.theme_id,
-        "cues": [c.model_dump(mode="json") for c in project.effects],
-        "protocol": "browser-effects-v1; osc/dmx/websocket reserved",
-    }
+    effects = build_cue_timeline(project)
+    effects["theme_id"] = theme.theme_id
     out_effects = settings.bundles_dir / f"{pid}-effects.json"
     out_effects.write_text(json.dumps(effects, ensure_ascii=False, indent=2), encoding="utf-8")
 

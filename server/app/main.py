@@ -8,15 +8,19 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 from pathlib import Path
 import httpx
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from .ai_agent import arrange_with_llm
 from .analyzer import analyze_file
 from .arrange import build_project
 from .compiler import compile_bundle
+from .cues import build_cue_timeline
+from .theme_ai import generate_theme
 from .config import ROOT, settings
 from .schemas import Project, ThemePack
 from .seed import write_seed
@@ -199,6 +203,45 @@ def download_bundle(filename: str, _=Depends(require_token)) -> FileResponse:
     if not p.exists():
         raise HTTPException(status_code=404, detail="bundle not found")
     return FileResponse(p, media_type="application/zip" if filename.endswith(".zip") else "text/html")
+
+
+@app.post("/api/v1/projects/{project_id}/arrange")
+async def arrange_project(project_id: str, style: str = Form(default=""), _=Depends(require_token)) -> dict:
+    p = _project_path(project_id)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="project not found")
+    project = Project.model_validate_json(p.read_text(encoding="utf-8"))
+    result = await arrange_with_llm(project, style)
+    updated = result.pop("project", project)
+    # keep a snapshot before overwriting
+    versions = settings.projects_dir / "versions" / project_id
+    versions.mkdir(parents=True, exist_ok=True)
+    (versions / f"{int(time.time() * 1000)}.json").write_text(
+        p.read_text(encoding="utf-8"), encoding="utf-8")
+    p.write_text(json.dumps(updated.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"project_id": project_id, "target_bpm": updated.meta.target_bpm, **result}
+
+
+@app.post("/api/v1/themes/generate")
+async def generate_project_theme(project_id: str = Form(...), style: str = Form(default=""),
+                                 _=Depends(require_token)) -> dict:
+    p = _project_path(project_id)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="project not found")
+    project = Project.model_validate_json(p.read_text(encoding="utf-8"))
+    result = await generate_theme(project_id, project.meta.title, style or project.meta.title)
+    theme = result["theme"]
+    project.theme_id = theme.theme_id
+    p.write_text(json.dumps(project.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"project_id": project_id, **result}
+
+
+@app.get("/api/v1/projects/{project_id}/cues")
+def project_cues(project_id: str, _=Depends(require_token)) -> dict:
+    p = _project_path(project_id)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="project not found")
+    return build_cue_timeline(Project.model_validate_json(p.read_text(encoding="utf-8")))
 
 
 @app.get("/live/project/{project_id}")
