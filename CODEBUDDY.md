@@ -67,12 +67,13 @@ node share/shoot.mjs
 
 从「8 小节循环演奏页」升级为「服务端 AI 编曲平台 + 可下载现场演出包」：
 
-- **服务端私有目录 `D:\vlp-server`**（不提交到本公开仓库）：Python FastAPI + numpy，承载解码/分析、人声近似分离、WSOLA 变速、LLM 编排（HY4.1-flash）、主题生图（hunyuan-image-3.5）与现场包编译；密钥只走服务器环境变量（`.env`）。
+- **服务端目录 `server/`**（随本仓库提交；`server/.env` 与 `server/data/` 不入库）：Python FastAPI + numpy，承载解码/分析、人声近似分离、WSOLA 变速、LLM 编排（HY4.1-flash）、主题生图（hunyuan-image-3.5）与现场包编译；密钥只走服务器环境变量（`.env`），路径通过 `VLP_WORKSPACE` / `VLP_DATA_DIR` / `VLP_SHIMOKAWA_OGG` 覆盖以便部署到 Linux。
 - **数据契约**：`project.json` v1（bar/step 为单位，`original_bpm` / `target_bpm` 解耦，含 sections、harmony、voices、patterns、effects、人声轨），`theme.json`（色板/美术字/背景/光效参数）。
 - **编曲台（在线）**：上传原曲 → 服务端分析 → 全曲时间轴与 8 小节窗口精编 → AI 对话式编排 → 导出工程。
 - **演奏页（导出后单文件离线）**：场景条 + 全曲迷你时间轴 + 8×8 当前窗口栅格 + 人声轨 + 浏览器光效，预留 OSC/DMX/WebSocket cue；现场控制器下载含特效与工程的整包离线运行。
 - 种子工程两张：`christmas-merry-135`（135 BPM / 81 小节）与 `shimokawa-island`（原曲 90.06 BPM → 135 / 81 小节，含 7 段落、人声轨及原曲 ogg 引用 `C:\Users\Administrator\Music\★﹌BENJAMIN - Shimokawa island_L.ogg`），配套主题包 `christmas-foil`、`shimokawa-island`。
-- 开发服务：`D:\Python315\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`（`TMP`/`TEMP` 设 `D:\Temp`），将来部署到 `152.136.49.204`。详见 `D:\vlp-server\README.md`。
+- 无密钥最小闭环已通（2026-12-30）：`POST /api/v1/projects/import`（mp3/wav/ogg/flac 上传或音频直链 + 风格描述 + 可选目标 BPM）→ `app/analyzer.py`（BPM/拍相位/调性/逐小节和弦/段落/人声近似分离）→ `app/arrange.py`（确定性编排与主题）→ `POST /api/v1/projects/{id}/export`（`app/compiler.py` + `app/templates/live_runtime.html`，人声 WSOLA 变速对齐）→ 单文件离线演奏页 HTML 与现场 ZIP。端到端实测 Shimokawa 原曲约 2.5 s，编译 HTML 8.7 MB（含人声 stem）。
+- 开发服务：`cd server; D:\Python315\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000`（`TMP`/`TEMP` 设 `D:\Temp`），将来部署到 `152.136.49.204`。详见 `server/README.md`。
 
 ## 迁移记录
 

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual Launchpad · Studio Preview (P0)</title>
+<style>
+  :root { --bg:#0a0f16; --panel:#121a25; --line:#243347; --ink:#e8f1f5; --mute:#8ba2b5; --accent:#39b8b0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(120% 90% at 50% 0%,#162636 0%,var(--bg) 65%); color:var(--ink);
+    font:14px/1.55 ui-sans-serif,system-ui,"Microsoft YaHei",sans-serif; min-height:100vh; }
+  .wrap { max-width:1100px; margin:0 auto; padding:28px 20px 60px; }
+  header { display:flex; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:22px; }
+  h1 { margin:0; font-size:22px; letter-spacing:.5px; }
+  .badge { font-size:11px; padding:3px 9px; border:1px solid var(--accent); color:var(--accent); border-radius:99px; }
+  .sub { color:var(--mute); font-size:12px; }
+  .tabs { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; }
+  .tab { background:var(--panel); border:1px solid var(--line); color:var(--mute); padding:8px 16px; border-radius:8px; cursor:pointer; }
+  .tab.active { border-color:var(--accent); color:var(--ink); box-shadow:0 0 18px rgba(57,184,176,.15); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .card .k { color:var(--mute); font-size:11px; text-transform:uppercase; letter-spacing:.8px; }
+  .card .v { font-size:20px; font-weight:600; margin-top:4px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  .panel h2 { margin:0 0 12px; font-size:14px; font-weight:600; color:var(--accent); }
+  .sections { display:flex; height:34px; border-radius:6px; overflow:hidden; border:1px solid var(--line); }
+  .sections div { display:flex; align-items:center; justify-content:center; font-size:11px; color:#08131a; font-weight:700; white-space:nowrap; overflow:hidden; }
+  .timeline { position:relative; height:52px; margin-top:12px; background:#0b121c; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .tl-bar { position:absolute; top:12px; bottom:12px; width:1px; background:rgba(255,255,255,.06); }
+  .tl-bar.beat { top:20px; bottom:20px; }
+  .playhead { position:absolute; top:0; bottom:0; width:2px; background:#fff; box-shadow:0 0 10px #fff; left:0; display:none; }
+  .voices { display:flex; flex-wrap:wrap; gap:8px; }
+  .voice { display:flex; align-items:center; gap:8px; padding:6px 10px; border:1px solid var(--line); border-radius:99px; font-size:12px; }
+  .dot { width:10px; height:10px; border-radius:50%; }
+  .swatches { display:flex; gap:6px; flex-wrap:wrap; }
+  .sw { width:34px; height:34px; border-radius:6px; border:1px solid rgba(255,255,255,.15); }
+  .controls { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  button.play { background:var(--accent); border:0; color:#06151a; font-weight:700; padding:10px 22px; border-radius:8px; cursor:pointer; }
+  button.play.stop { background:#d85560; color:#fff; }
+  input[type=range] { width:220px; accent-color:var(--accent); }
+  code { color:#8fd8d2; font-size:12px; }
+  .small { color:var(--mute); font-size:12px; }
+  .form { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .form input, .form button { background:#0b121c; border:1px solid var(--line); color:var(--ink);
+    padding:8px 10px; border-radius:7px; font:inherit; }
+  .form input[type=text], .form input[type=url], .form input[type=number] { min-width:150px; }
+  .form button.go { background:var(--accent); color:#06151a; border:0; font-weight:700; cursor:pointer; }
+  .form button.exp { background:#233448; color:var(--ink); border:1px solid var(--accent); cursor:pointer; }
+  .result { margin-top:10px; font-size:12px; color:#9ee0d9; }
+  .result a { color:var(--gold); margin-right:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Virtual Launchpad · Studio Preview</h1>
+    <span class="badge">P0 · FastAPI + numpy</span>
+    <span class="sub">服务端私有工程 · 在线编曲台预览 · 仅最终演奏页离线</span>
+    <span style="margin-left:auto;display:flex;gap:8px">
+      <a href="/live/christmas" target="_blank" class="badge" style="text-decoration:none">圣诞演奏台 ↗</a>
+      <a href="/live/shimokawa" target="_blank" class="badge" style="text-decoration:none">Shimokawa 演奏台 ↗</a>
+    </span>
+  </header>
+  <div class="panel">
+    <h2>导入原曲 → 生成演奏台（无需密钥）</h2>
+    <div class="form">
+      <input type="file" id="audioFile" accept="audio/*,.mp3,.wav,.ogg,.flac">
+      <input type="url" id="audioUrl" placeholder="或粘贴音频直链 (.mp3/.wav/.ogg)">
+      <input type="text" id="style" placeholder="风格描述，如：90 BPM 慢燃 trance，海岛青蓝霓虹，副歌加厚" style="flex:1;min-width:260px">
+      <input type="number" id="targetBpm" placeholder="目标 BPM(可选)" min="60" max="200" style="width:120px">
+      <button class="go" id="importBtn">生成工程</button>
+      <button class="exp" id="exportBtn">导出演奏台</button>
+    </div>
+    <div class="result" id="result">上传本地音频或直链 + 风格描述 → 服务端分析编曲 → 导出单文件离线演奏页</div>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div class="grid" id="cards"></div>
+  <div class="panel">
+    <h2>全曲段落与 81 小节时间轴</h2>
+    <div class="sections" id="sections"></div>
+    <div class="timeline" id="timeline"><div class="playhead" id="playhead"></div></div>
+    <div class="small" id="tlLabel" style="margin-top:8px"></div>
+  </div>
+  <div class="panel">
+    <h2>演奏预览（合成声部 · 无原曲床）</h2>
+    <div class="controls">
+      <button class="play" id="play">▶ 播放全曲</button>
+      <label>目标 BPM <input type="range" id="bpm" min="60" max="180" step="1"><b id="bpmVal"></b></label>
+      <span class="small" id="status">待机</span>
+    </div>
+  </div>
+  <div class="panel"><h2>声部（含独立人声轨）</h2><div class="voices" id="voices"></div></div>
+  <div class="panel"><h2>主题包</h2><div id="themeInfo" class="small"></div><div class="swatches" id="swatches" style="margin-top:10px"></div></div>
+</div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  let projects = [], cur = null, theme = null, patMap = {}, barMap = {}, ctx = null, timer = null, step = 0, nextT = 0, playing = false;
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  async function load() {
+    projects = await (await fetch('/api/v1/projects')).json();
+    $('tabs').innerHTML = '';
+    projects.forEach(p => {
+      const b = document.createElement('button');
+      b.className = 'tab';
+      b.textContent = `${p.title} · ${p.total_bars} bars`;
+      b.onclick = () => select(p.project_id);
+      $('tabs').appendChild(b);
+    });
+    if (projects.length) select(projects[0].project_id);
+  }
+
+  async function select(id) {
+    stop();
+    cur = await (await fetch('/api/v1/projects/' + encodeURIComponent(id))).json();
+    patMap = Object.fromEntries(cur.arrangement.patterns.map(p => [p.id, p]));
+    barMap = Object.fromEntries(cur.arrangement.bars.map(b => [b.bar, b]));
+    theme = await (await fetch('/api/v1/themes/' + encodeURIComponent(cur.theme_id || ''))).json().catch(() => null);
+    [...$('tabs').children].forEach((b, i) => b.classList.toggle('active', projects[i].project_id === id));
+    render();
+  }
+
+  function render() {
+    const m = cur.meta;
+    $('cards').innerHTML = [
+      ['原曲 BPM', m.original_bpm], ['目标 BPM', m.target_bpm],
+      ['变速比', (m.target_bpm / m.original_bpm).toFixed(3) + '×'],
+      ['总小节', m.total_bars], ['调性', m.key || '-'], ['段落 / 声部', `${cur.sections.length} / ${cur.voices.length}`]
+    ].map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+    $('sections').innerHTML = cur.sections.map(s => {
+      const w = (s.end_bar - s.start_bar) / m.total_bars * 100;
+      return `<div style="width:${w}%;background:${s.color || '#39b8b0'}" title="${s.name} ${s.start_bar}-${s.end_bar}">${s.name}</div>`;
+    }).join('');
+
+    const tl = $('timeline');
+    [...tl.querySelectorAll('.tl-bar')].forEach(e => e.remove());
+    for (let b = 0; b < m.total_bars; b++) {
+      const d = document.createElement('div');
+      d.className = 'tl-bar' + (b % 4 === 0 ? '' : ' beat');
+      d.style.left = (b / m.total_bars * 100) + '%';
+      tl.appendChild(d);
+    }
+    $('tlLabel').textContent = `共 ${m.total_bars} 小节 · 每段 ${cur.sections.length} 个场景 · 当前工程 ID: ${m.project_id}`;
+
+    $('voices').innerHTML = cur.voices.map(v =>
+      `<div class="voice"><span class="dot" style="background:rgb(${v.color_rgb || '150,170,190'})"></span>${v.name}<span class="small">${v.kind}</span></div>`
+    ).join('');
+
+    $('bpm').value = m.target_bpm;
+    $('bpmVal').textContent = m.target_bpm;
+    if (theme) {
+      $('themeInfo').textContent = `${theme.name} · ${theme.title_text || ''} · ${theme.prompt || ''}`;
+      $('swatches').innerHTML = Object.entries(theme.palette).map(([k, v]) =>
+        `<div class="sw" style="background:${v}" title="${k}: ${v}"></div>`).join('');
+    }
+  }
+
+  function ensureAudio() {
+    if (ctx) return;
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  function tone(t, freq, dur, type, vol) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(t, dur, vol, hp) {
+    const n = ctx.createBufferSource();
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    n.buffer = buf;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(ctx.destination); n.start(t); n.stop(t + dur);
+  }
+  function trigger(t, s) {
+    const bar = Math.floor(s / 16), step = s % 16;
+    const slot = barMap[bar]; if (!slot) return;
+    for (const [voice, pid] of Object.entries(slot.patterns)) {
+      const pat = patMap[pid]; if (!pat || !pat.events) continue;
+      for (const ev of pat.events) {
+        if (ev.step !== step) continue;
+        const v = ev.velocity ?? 0.7;
+        if (voice === 'kick') { tone(t, 150, 0.25, 'sine', 0.55 * v); tone(t, 55, 0.2, 'sine', 0.3 * v); }
+        else if (voice === 'rolling_bass' || voice === 'glass_bass') tone(t, mtof(ev.midi || 40), 0.14, 'sawtooth', 0.18 * v);
+        else if (voice === 'arp' || voice === 'lead' || voice === 'bell') tone(t, mtof(ev.midi || 60), 0.22, 'triangle', 0.12 * v);
+        else if (voice === 'hats') noise(t, 0.05, 0.05 * v, 6000);
+        else if (voice === 'clap') noise(t, 0.12, 0.08 * v, 1200);
+        else if (voice === 'supersaw_pad' && step === 0 && ev.midi) tone(t, mtof(ev.midi), 1.6, 'sawtooth', 0.05 * v);
+        else if (voice === 'fx' && step === 0) noise(t, 0.6, 0.06 * v, 300);
+      }
+    }
+  }
+  function loop() {
+    if (!playing) return;
+    const bpm = cur.meta.target_bpm;
+    const stepDur = 60 / bpm / 4;
+    while (nextT < ctx.currentTime + 0.15) {
+      if (step >= cur.meta.total_bars * 16) { stop(); return; }
+      trigger(nextT, step);
+      nextT += stepDur;
+      step++;
+    }
+    $('playhead').style.display = 'block';
+    $('playhead').style.left = (step / (cur.meta.total_bars * 16) * 100) + '%';
+    const sec = cur.sections.find(s => Math.floor(step / 16) >= s.start_bar && Math.floor(step / 16) < s.end_bar);
+    $('status').textContent = `播放中 · 小节 ${Math.floor(step / 16) + 1}/${cur.meta.total_bars} · ${sec ? sec.name : ''} · ${bpm} BPM`;
+    timer = setTimeout(loop, 40);
+  }
+  function start() {
+    ensureAudio();
+    ctx.resume();
+    playing = true; step = 0; nextT = ctx.currentTime + 0.05;
+    $('play').textContent = '■ 停止'; $('play').classList.add('stop');
+    loop();
+  }
+  function stop() {
+    playing = false;
+    if (timer) clearTimeout(timer); timer = null;
+    $('play').textContent = '▶ 播放全曲'; $('play').classList.remove('stop');
+    $('playhead').style.display = 'none';
+    if (cur) $('status').textContent = '待机';
+  }
+  $('importBtn').onclick = async () => {
+    const f = $('audioFile').files[0], url = $('audioUrl').value.trim();
+    if (!f && !url) { $('result').textContent = '请选择音频文件或填写直链'; return; }
+    $('result').textContent = '服务端分析中（解码 / BPM / 和弦 / 段落 / 人声分离）…';
+    const fd = new FormData();
+    if (f) fd.append('file', f); else fd.append('url', url);
+    fd.append('style', $('style').value.trim());
+    if ($('targetBpm').value) fd.append('target_bpm', $('targetBpm').value);
+    try {
+      const r = await fetch('/api/v1/projects/import', { method:'POST', body:fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'import failed');
+      $('result').innerHTML = `已生成工程 <b>${d.project_id}</b> · ${d.original_bpm} → ${d.target_bpm} BPM · ${d.total_bars} 小节 · ${d.key} · 主题 ${d.theme_id} — 点「导出演奏台」编译单文件 HTML`;
+      await load(); select(d.project_id);
+    } catch (e) { $('result').textContent = '失败：' + e.message; }
+  };
+  $('exportBtn').onclick = async () => {
+    if (!cur) return;
+    const id = cur.meta.project_id;
+    $('result').textContent = '编译演奏台与人声 stem 变速中…';
+    try {
+      const r = await fetch(`/api/v1/projects/${encodeURIComponent(id)}/export`, { method:'POST' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || 'export failed');
+      $('result').innerHTML = `已编译：<a href="${d.live_html}" target="_blank">打开演奏台 ↗</a> <a href="${d.live_html}" download>下载单文件 HTML (${(d.html_bytes/1048576).toFixed(1)} MB)</a> <a href="${d.bundle_zip}" download>下载现场包 ZIP (${(d.zip_bytes/1048576).toFixed(1)} MB)</a>`;
+    } catch (e) { $('result').textContent = '导出失败：' + e.message; }
+  };
+  $('play').onclick = () => playing ? stop() : start();
+  $('bpm').oninput = e => { $('bpmVal').textContent = e.target.value; if (cur) cur.meta.target_bpm = Number(e.target.value); };
+  load();
+})();
+</script>
+</body>
+</html>

@@ -10,6 +10,10 @@ share/t_mobile.png
 publish-*/
 deploy-music/
 
+# 服务端密钥与运行数据（代码随仓库提交，密钥/生成物不入库）
+server/.env
+server/data/
+
 # CodeBuddy 本地个人配置（规则目录 .codebuddy/rules/ 需随仓库提交）
 CODEBUDDY.local.md
 

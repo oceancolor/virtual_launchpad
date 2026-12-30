@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · 现场栅格演奏台</title>
+<style>
+  :root {
+    --ink: __INK__; --mute: __MUTE__; --deep: __DEEP__;
+    --gold: __GOLD__; --accent: __ACCENT__;
+  }
+  * { box-sizing:border-box; }
+  html { background: var(--deep); }
+  body { margin:0; min-height:100vh; color:var(--ink); overflow-x:hidden;
+    font:14px/1.4 ui-sans-serif,system-ui,"Microsoft YaHei",sans-serif;
+    background: radial-gradient(120% 95% at 50% 0%, rgba(255,255,255,.06), transparent 60%), var(--deep);
+    display:flex; flex-direction:column; align-items:center; }
+  .bloom { position:fixed; inset:0; pointer-events:none; z-index:0; mix-blend-mode:screen; opacity:0;
+    transition:opacity 1s ease; background: __BLOOM_GRAD__; }
+  body.playing .bloom { opacity:.85; animation:bloomPulse 3.2s ease-in-out infinite alternate; }
+  @keyframes bloomPulse { from { opacity:.55 } to { opacity:.95 } }
+  .sparkles { position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.25; }
+  body.playing .sparkles { opacity:.85; }
+  .sparkles i { position:absolute; width:var(--s); height:var(--s); border-radius:50%;
+    background:var(--gold); box-shadow:0 0 6px var(--gold); animation:tw var(--t) ease-in-out var(--dl) infinite alternate; }
+  .sparkles i.g { background:#dbe3e8; box-shadow:0 0 6px #dbe3e8; }
+  @keyframes tw { from { opacity:.15; transform:scale(.7) } to { opacity:1; transform:scale(1.3) } }
+  .stage { position:relative; z-index:2; width:100%; max-width:860px; padding:20px 14px 34px; }
+  .foil-title { font-family:"Great Vibes","Segoe Script","KaiTi",cursive; font-size:clamp(34px,5vw,64px);
+    line-height:1.15; color:var(--gold); text-shadow:0 0 24px rgba(230,194,124,.35);
+    background:linear-gradient(115deg,var(--mute),var(--gold) 35%,#fff 50%,var(--gold) 65%,var(--mute));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+    white-space:nowrap; }
+  .sub { color:var(--mute); font-size:12px; margin:4px 0 14px; letter-spacing:.5px; }
+  .scenes { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .scenes button, .ctrl button { background:rgba(255,255,255,.06); color:var(--ink);
+    border:1px solid rgba(255,255,255,.18); border-radius:7px; padding:6px 11px; cursor:pointer; font-size:12px; }
+  .scenes button.active { border-color:var(--gold); color:var(--gold); box-shadow:0 0 12px rgba(230,194,124,.3); }
+  .mini { position:relative; height:22px; border:1px solid rgba(255,255,255,.16); border-radius:5px;
+    overflow:hidden; cursor:pointer; margin-bottom:12px; background:rgba(0,0,0,.35); }
+  .mini .seg { position:absolute; top:0; bottom:0; opacity:.55; }
+  .mini .win { position:absolute; top:0; bottom:0; border:1px solid #fff; background:rgba(255,255,255,.16); }
+  .mini .head { position:absolute; top:0; bottom:0; width:2px; background:#fff; box-shadow:0 0 8px #fff; }
+  .panel { border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:12px;
+    background:rgba(8,12,18,.55); backdrop-filter:blur(6px); }
+  .ctrl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .ctrl button.main { background:var(--accent); color:#06151a; border:0; font-weight:700; padding:8px 18px; }
+  .ctrl button.main.stop { background:#d85560; color:#fff; }
+  .meta { margin-left:auto; color:var(--mute); font-size:12px; }
+  .grid { display:grid; grid-template-columns:92px repeat(8, minmax(0,1fr)); gap:5px; width:100%; }
+  .colhd, .lbl { display:flex; align-items:center; justify-content:center; font-size:11px;
+    color:var(--mute); min-width:0; }
+  .colhd span { color:var(--gold); margin-left:4px; font-weight:600; }
+  .lbl { justify-content:flex-start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell { position:relative; aspect-ratio:1; min-width:0; width:100%; border-radius:6px; cursor:pointer;
+    background:rgba(var(--rgb), .10); border:1px solid rgba(var(--rgb), .28);
+    transition:background .15s, box-shadow .15s; }
+  .cell.armed { background:rgba(var(--rgb), .72); box-shadow:0 0 12px rgba(var(--rgb), .55); }
+  .cell.arming { background:rgba(var(--rgb), .45); border:1px dashed #fff; }
+  .cell.disarming { border:1px dashed #fff; opacity:.55; }
+  .cell.col { box-shadow:inset 0 0 16px rgba(255,255,255,.22); }
+  .cell::after { content:""; position:absolute; inset:0; border-radius:6px; opacity:0;
+    background:radial-gradient(circle at 30% 30%, #fff, transparent 60%); pointer-events:none; }
+  body.playing .cell.armed::after { opacity:.35; animation:cellPulse 1.778s ease-in-out infinite; }
+  @keyframes cellPulse { from { opacity:.15 } to { opacity:.5 } }
+  footer { position:relative; z-index:2; color:var(--mute); font-size:11px; text-align:center;
+    padding:0 16px 24px; max-width:860px; }
+</style>
+</head>
+<body>
+<div class="bloom"></div><div class="sparkles" id="sparkles"></div>
+<main class="stage">
+  <div class="foil-title">__TITLE__</div>
+  <div class="sub" id="sub">__SUB__</div>
+  <div class="scenes" id="scenes"></div>
+  <div class="mini" id="mini" title="点击跳转小节"></div>
+  <div class="panel">
+    <div class="ctrl">
+      <button class="main" id="play">▶ 播放</button>
+      <button data-preset="intro">前奏</button>
+      <button data-preset="build">铺底</button>
+      <button data-preset="drop">全开</button>
+      <button id="clear">清空</button>
+      <button id="follow">跟随窗口: 开</button>
+      <span class="meta" id="meta">小节 - / - · - · - BPM</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+</main>
+<footer id="foot"></footer>
+<script type="application/json" id="project-data">__PROJECT_JSON__</script>
+<script type="application/json" id="theme-data">__THEME_JSON__</script>
+<script>
+(() => {
+  'use strict';
+  const P = JSON.parse(document.getElementById('project-data').textContent);
+  const T = JSON.parse(document.getElementById('theme-data').textContent);
+  const VOCAL_B64 = "__VOCAL_B64__";
+  const BPM = P.meta.target_bpm, COLS = 8, STEPS = 16;
+  const BAR = 4 * 60 / BPM, STEP = BAR / 16, TOTAL = P.meta.total_bars;
+  const ROWS = P.voices.map(v => v.id);
+  const ROW_RGB = P.voices.map(v => v.color_rgb || '180,190,200');
+  const patMap = Object.fromEntries(P.arrangement.patterns.map(p => [p.id, p]));
+  const barMap = Object.fromEntries(P.arrangement.bars.map(b => [b.bar, b]));
+  const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  // state[bar][voice] = boolean, pending[bar][voice] = null | boolean
+  const state = Array.from({length: TOTAL}, () => Array(ROWS.length).fill(false));
+  const pending = Array.from({length: TOTAL}, () => Array(ROWS.length).fill(null));
+  for (let b = 0; b < TOTAL; b++) {
+    const slot = barMap[b]; if (!slot) continue;
+    for (const [vid, pid] of Object.entries(slot.patterns)) {
+      const ri = ROWS.indexOf(vid); if (ri < 0) continue;
+      const pat = patMap[pid];
+      state[b][ri] = vid === 'vocal' ? true : !!(pat && pat.events && pat.events.length);
+    }
+  }
+  let ctx = null, master = null, duck = null, noiseBuf = null, vocalBuf = null, vocalSrc = null, vocalGain = null;
+  let playing = false, timer = null, step = 0, nextT = 0, startT = 0, winStart = 0, follow = true;
+
+  function ensureAudio() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return Promise.resolve(); }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.82;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
+    master.connect(comp); comp.connect(ctx.destination);
+    duck = ctx.createGain(); duck.gain.value = 1; duck.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    vocalGain = ctx.createGain(); vocalGain.gain.value = 0.65; vocalGain.connect(master);
+    if (!VOCAL_B64) return Promise.resolve();
+    const bin = atob(VOCAL_B64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return ctx.decodeAudioData(bytes.buffer).then(buf => { vocalBuf = buf; }).catch(() => {});
+  }
+  function tone(t, freq, dur, type, vol, bus) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(bus || master);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(t, dur, vol, hp) {
+    const n = ctx.createBufferSource(); n.buffer = noiseBuf;
+    const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+    const g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(f); f.connect(g); g.connect(master); n.start(t, Math.random()); n.stop(t + dur);
+  }
+  function sound(vid, t, ev) {
+    const v = (ev && ev.velocity) || 0.7, midi = ev && ev.midi;
+    if (vid === 'kick') { tone(t, 160, .3, 'sine', .8 * v); tone(t, 48, .25, 'sine', .4 * v); noise(t, .03, .12 * v, 4500); duck.gain.setValueAtTime(.55, t); duck.gain.linearRampToValueAtTime(1, t + .18); }
+    else if (vid === 'rolling_bass') tone(t, mtof(midi || 40), .16, 'sawtooth', .34 * v, duck);
+    else if (vid === 'glass_bass') { tone(t, mtof(midi || 43), .24, 'sine', .28 * v, duck); tone(t, mtof((midi || 43) - 12), .2, 'sine', .18 * v, duck); }
+    else if (vid === 'arp') tone(t, mtof(midi || 60), .2, 'triangle', .20 * v);
+    else if (vid === 'hats') noise(t, .06, .10 * v, 6000);
+    else if (vid === 'clap') noise(t, .13, .22 * v, 1200);
+    else if (vid === 'lead' || vid === 'bell') tone(t, mtof(midi || 64), .35, 'triangle', .20 * v);
+    else if (vid === 'supersaw_pad') tone(t, mtof(midi || 52), 1.6, 'sawtooth', .07 * v, duck);
+    else if (vid === 'fx') noise(t, .5, .12 * v, 300);
+  }
+  function commitBar(bar) {
+    for (let r = 0; r < ROWS.length; r++) {
+      if (pending[bar][r] !== null) { state[bar][r] = pending[bar][r]; pending[bar][r] = null; }
+    }
+    if (ROWS.includes('vocal') && vocalGain) {
+      const vr = ROWS.indexOf('vocal');
+      vocalGain.gain.setValueAtTime(state[bar][vr] ? 0.65 : 0, startT + bar * BAR);
+    }
+  }
+  function scheduler() {
+    if (!playing || !ctx) return;
+    while (nextT < ctx.currentTime + 0.25) {
+      if (step >= TOTAL * STEPS) { stop(); return; }
+      const bar = Math.floor(step / STEPS), s = step % STEPS;
+      if (s === 0) commitBar(bar);
+      const slot = barMap[bar];
+      if (slot) {
+        for (const [vid, pid] of Object.entries(slot.patterns)) {
+          const ri = ROWS.indexOf(vid); if (ri < 0 || !state[bar][ri] || vid === 'vocal') continue;
+          const pat = patMap[pid]; if (!pat || !pat.events) continue;
+          for (const ev of pat.events) if (ev.step === s) sound(vid, nextT, ev);
+        }
+      }
+      nextT += STEP; step++;
+    }
+    const curBar = Math.min(TOTAL - 1, Math.floor(step / STEPS));
+    const sec = P.sections.find(s => curBar >= s.start_bar && curBar < s.end_bar);
+    $('meta').textContent = `小节 ${curBar + 1} / ${TOTAL} · ${sec ? sec.name : '-'} · ${BPM} BPM`;
+    document.querySelectorAll('.scenes button').forEach(b => b.classList.toggle('active', sec && b.dataset.sec === sec.name));
+    updateHead();
+    timer = setTimeout(scheduler, 40);
+  }
+  function start() {
+    ensureAudio().then(() => {
+      playing = true; step = 0; nextT = ctx.currentTime + 0.06; startT = nextT;
+      document.body.classList.add('playing');
+      $('play').textContent = '■ 停止'; $('play').classList.add('stop');
+      if (vocalBuf) {
+        vocalSrc = ctx.createBufferSource(); vocalSrc.buffer = vocalBuf;
+        vocalSrc.connect(vocalGain); vocalSrc.start(startT);
+      }
+      scheduler();
+    });
+  }
+  function stop() {
+    playing = false; if (timer) clearTimeout(timer); timer = null;
+    document.body.classList.remove('playing');
+    if (vocalSrc) { try { vocalSrc.stop(); } catch (e) {} vocalSrc = null; }
+    $('play').textContent = '▶ 播放'; $('play').classList.remove('stop');
+    $('meta').textContent = `小节 - / ${TOTAL} · - · ${BPM} BPM`;
+    pending.forEach(a => a.fill(null)); paint();
+  }
+  function $(id) { return document.getElementById(id); }
+  function setWin(w) { winStart = Math.max(0, Math.min(TOTAL - COLS, w)); paint(); }
+  function onCell(bar, r) {
+    if (playing) {
+      const base = pending[bar][r] === null ? state[bar][r] : pending[bar][r];
+      pending[bar][r] = !base;
+    } else state[bar][r] = !state[bar][r];
+    paint();
+  }
+  const cells = [];
+  function buildGrid() {
+    const g = $('grid');
+    const corner = document.createElement('div'); corner.className = 'colhd'; g.appendChild(corner);
+    for (let c = 0; c < COLS; c++) {
+      const h = document.createElement('div'); h.className = 'colhd'; h.id = 'colhd' + c; g.appendChild(h);
+    }
+    for (let r = 0; r < ROWS.length; r++) {
+      const lbl = document.createElement('div'); lbl.className = 'lbl';
+      lbl.textContent = P.voices[r].name; g.appendChild(lbl);
+      cells[r] = [];
+      for (let c = 0; c < COLS; c++) {
+        const el = document.createElement('div'); el.className = 'cell';
+        el.style.setProperty('--rgb', ROW_RGB[r]);
+        el.addEventListener('click', () => onCell(winStart + c, r));
+        g.appendChild(el); cells[r][c] = el;
+      }
+    }
+  }
+  function paint() {
+    for (let c = 0; c < COLS; c++) {
+      const bar = winStart + c;
+      const ch = P.harmony[bar] ? P.harmony[bar].name : '-';
+      $('colhd' + c).innerHTML = `${bar + 1} <span>${ch}</span>`;
+    }
+    for (let r = 0; r < ROWS.length; r++) for (let c = 0; c < COLS; c++) {
+      const bar = winStart + c, el = cells[r][c];
+      el.classList.toggle('armed', !!state[bar][r]);
+      el.classList.toggle('arming', pending[bar][r] === true);
+      el.classList.toggle('disarming', pending[bar][r] === false);
+      el.classList.toggle('col', playing && Math.floor(step / STEPS) === bar);
+    }
+    const win = $('mini').querySelector('.win');
+    if (win) win.style.left = (winStart / TOTAL * 100) + '%';
+  }
+  function updateHead() {
+    const curBar = Math.min(TOTAL - 1, Math.floor(step / STEPS));
+    const head = $('mini').querySelector('.head');
+    if (head) { head.style.display = 'block'; head.style.left = (curBar / TOTAL * 100) + '%'; }
+    if (follow && curBar >= winStart + COLS) { setWin(Math.min(TOTAL - COLS, curBar - COLS + 1)); }
+    else if (follow && curBar < winStart) setWin(curBar);
+    else paint();
+  }
+  function buildChrome() {
+    const sc = $('scenes'), mini = $('mini');
+    P.sections.forEach(s => {
+      const b = document.createElement('button'); b.textContent = s.name;
+      b.dataset.sec = s.name;
+      b.onclick = () => {
+        if (playing) { step = s.start_bar * STEPS; nextT = ctx.currentTime + 0.05; startT = nextT - s.start_bar * BAR; }
+        setWin(Math.min(TOTAL - COLS, s.start_bar));
+      };
+      sc.appendChild(b);
+      const seg = document.createElement('div'); seg.className = 'seg';
+      seg.style.left = (s.start_bar / TOTAL * 100) + '%';
+      seg.style.width = ((s.end_bar - s.start_bar) / TOTAL * 100) + '%';
+      seg.style.background = '#e6c27c'; mini.appendChild(seg);
+    });
+    const win = document.createElement('div'); win.className = 'win';
+    win.style.width = (COLS / TOTAL * 100) + '%'; mini.appendChild(win);
+    const head = document.createElement('div'); head.className = 'head'; head.style.display = 'none'; mini.appendChild(head);
+    mini.onclick = e => {
+      const r = mini.getBoundingClientRect();
+      const bar = Math.floor((e.clientX - r.left) / r.width * TOTAL);
+      setWin(bar - 3);
+    };
+    const box = $('sparkles');
+    for (let i = 0; i < (T.light_fx && T.light_fx.sparkles || 28); i++) {
+      const s = document.createElement('i');
+      if (i % 3 === 0) s.className = 'g';
+      s.style.left = (2 + Math.random() * 96) + '%'; s.style.top = (2 + Math.random() * 96) + '%';
+      s.style.setProperty('--s', (2 + Math.random() * 4).toFixed(1) + 'px');
+      s.style.setProperty('--t', (2.5 + Math.random() * 3).toFixed(2) + 's');
+      s.style.setProperty('--dl', (-(Math.random() * 5)).toFixed(2) + 's');
+      box.appendChild(s);
+    }
+    $('foot').textContent = `虚拟 Launchpad · ${P.meta.key || ''} · 原曲 ${P.meta.original_bpm} BPM → 演奏 ${BPM} BPM · ${TOTAL} 小节 · 人声轨${VOCAL_B64 ? '已内嵌' : '未生成'}`;
+  }
+  const PRESETS = {
+    intro: (b, r) => ROWS[r] === 'vocal' || ROWS[r] === 'rolling_bass',
+    build: (b, r) => ['kick', 'rolling_bass', 'hats', 'vocal'].includes(ROWS[r]),
+    drop: (b, r) => ROWS[r] !== 'fx' || b % 4 === 0,
+  };
+  $('play').onclick = () => playing ? stop() : start();
+  $('clear').onclick = () => { state.forEach(a => a.fill(false)); pending.forEach(a => a.fill(null)); paint(); };
+  document.querySelectorAll('button[data-preset]').forEach(b => b.onclick = () => {
+    for (let bar = 0; bar < TOTAL; bar++) for (let r = 0; r < ROWS.length; r++) state[bar][r] = PRESETS[b.dataset.preset](bar, r);
+    pending.forEach(a => a.fill(null)); paint();
+  });
+  $('follow').onclick = e => { follow = !follow; e.target.textContent = '跟随窗口: ' + (follow ? '开' : '关'); };
+  buildChrome(); buildGrid(); paint();
+})();
+</script>
+</body>
+</html>
