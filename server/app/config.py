@@ -29,6 +29,12 @@ class Settings(BaseSettings):
 
     api_token: str = ""
 
+    # Optional stage cue outputs (disabled unless hosts are set)
+    osc_host: str = ""
+    osc_port: int = 9000
+    dmx_host: str = ""
+    dmx_port: int = 6454  # Art-Net default
+
     @property
     def projects_dir(self) -> Path:
         return self.data_dir / "projects"

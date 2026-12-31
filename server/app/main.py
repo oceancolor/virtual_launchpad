@@ -11,7 +11,7 @@ import re
 import time
 from pathlib import Path
 import httpx
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Header, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
@@ -19,7 +19,8 @@ from .ai_agent import arrange_with_llm
 from .analyzer import analyze_file
 from .arrange import build_project
 from .compiler import compile_bundle
-from .cues import build_cue_timeline
+from .cue_transports import DMX_CHANNEL_MAP, send_cue_outside, stream_cues
+from .cues import PROTOCOL as CUE_PROTOCOL, build_cue_timeline
 from .theme_ai import generate_theme
 from .config import ROOT, settings
 from .schemas import Project, ThemePack
@@ -242,6 +243,40 @@ def project_cues(project_id: str, _=Depends(require_token)) -> dict:
     if not p.exists():
         raise HTTPException(status_code=404, detail="project not found")
     return build_cue_timeline(Project.model_validate_json(p.read_text(encoding="utf-8")))
+
+
+@app.get("/api/v1/cues/protocol")
+def cue_protocol(_=Depends(require_token)) -> dict:
+    return {**CUE_PROTOCOL, "dmx_channel_map": DMX_CHANNEL_MAP,
+            "outputs": {"osc": bool(settings.osc_host), "artnet": bool(settings.dmx_host),
+                        "osc_target": f"{settings.osc_host}:{settings.osc_port}" if settings.osc_host else None,
+                        "artnet_target": f"{settings.dmx_host}:{settings.dmx_port}" if settings.dmx_host else None}}
+
+
+@app.post("/api/v1/projects/{project_id}/cues/send")
+def send_project_cues(project_id: str, bar: int = Form(default=0), _=Depends(require_token)) -> dict:
+    p = _project_path(project_id)
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="project not found")
+    timeline = build_cue_timeline(Project.model_validate_json(p.read_text(encoding="utf-8")))
+    matched = [c for c in timeline["cues"] if c["bar"] == bar]
+    if not matched:
+        raise HTTPException(status_code=404, detail="no cue at bar")
+    return {"results": [send_cue_outside(c, i) for i, c in enumerate(matched)], "bar": bar}
+
+
+@app.websocket("/ws/cues/{project_id}")
+async def ws_cues(websocket: WebSocket, project_id: str, start_bar: int = 0, speed: float = 1.0) -> None:
+    p = _project_path(project_id)
+    if not p.exists():
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    try:
+        await stream_cues(Project.model_validate_json(p.read_text(encoding="utf-8")),
+                          websocket, start_bar=start_bar, speed=speed)
+    except WebSocketDisconnect:
+        pass
 
 
 @app.get("/live/project/{project_id}")

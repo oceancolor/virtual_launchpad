@@ -274,9 +274,9 @@
   };
   $('cuesBtn').onclick = async () => {
     if (!cur) return;
-    const r = await fetch(`/api/v1/projects/${encodeURIComponent(cur.meta.project_id)}/cues`);
-    const d = await r.json();
-    $('result').textContent = `光效 cue：${d.cues.length} 条 · 时长 ${d.duration_s}s · 协议 ${d.protocol.version}（OSC/DMX/WebSocket 已预留）`;
+    const d = await (await fetch(`/api/v1/projects/${encodeURIComponent(cur.meta.project_id)}/cues`)).json();
+    const p = await (await fetch('/api/v1/cues/protocol')).json();
+    $('result').textContent = `光效 cue：${d.cues.length} 条 · 时长 ${d.duration_s}s · ${p.version} · WebSocket 实时流已就绪 · OSC:${p.outputs.osc ? '开' : '关'} Art-Net:${p.outputs.artnet ? '开' : '关'}`;
   };
   $('exportBtn').onclick = async () => {
     if (!cur) return;

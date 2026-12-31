@@ -12,9 +12,9 @@ PROTOCOL = {
     "clock": "bar/step @ target_bpm, origin = audio startT (bar 0, step 0)",
     "transports": {
         "browser": "built-in light effects (bloom, col scan, sparkles, palette)",
-        "websocket": "reserved: JSON cue frames {type:'cue', time_s, bar, step, kind, intensity, params}",
-        "osc": "reserved: /vlp/cue <bar> <step> <kind> <intensity>",
-        "dmx": "reserved: universe/channel mapping per theme palette",
+        "websocket": "/ws/cues/{project_id}: JSON cue frames {type:'cue', time_s, bar, step, kind, intensity, params}",
+        "osc": "UDP /vlp/cue <bar:i> <step:i> <kind:s> <intensity:f> <params:s> (opt-in via VLP_OSC_HOST)",
+        "dmx": "Art-Net UDP universe 0, 512 channels (opt-in via VLP_DMX_HOST)",
     },
 }
 
